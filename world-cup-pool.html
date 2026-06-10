@@ -900,13 +900,58 @@
 
         // Auto-load if returning user OR from URL parameters
         window.addEventListener('load', async () => {
-            // Check for URL parameters first
+            // Check if user is already a member of a pool (returning user)
+            const savedPoolId = localStorage.getItem('poolId');
+            const savedConfig = localStorage.getItem('firebaseConfig');
+            const savedUserId = localStorage.getItem('currentUser');
+
+            // Check for URL parameters
             const urlParams = new URLSearchParams(window.location.search);
             const urlConfig = urlParams.get('config');
             const urlPoolId = urlParams.get('poolId');
-            const urlName = urlParams.get('name');
 
-            // If URL parameters exist, use them to auto-join
+            // RETURNING USER: If they already have a saved pool and user ID, load that directly
+            if (savedPoolId && savedConfig && savedUserId) {
+                // Even if URL params exist, prioritize their saved session
+                try {
+                    const configText = savedConfig;
+                    poolId = savedPoolId;
+                    window.currentUser = savedUserId;
+
+                    const firebaseConfig = JSON.parse(configText);
+
+                    // Delete any existing Firebase apps
+                    const existingApps = getApps();
+                    for (const existingApp of existingApps) {
+                        await deleteApp(existingApp);
+                    }
+
+                    app = initializeApp(firebaseConfig);
+                    database = getDatabase(app);
+
+                    // Check what state we're in and go directly there
+                    const poolRef = ref(database, `pools/${poolId}`);
+                    const snapshot = await get(poolRef);
+                    const data = snapshot.val();
+                    if (!data) {
+                        // Pool doesn't exist anymore, clear and show setup
+                        localStorage.clear();
+                        return;
+                    }
+
+                    if (data.currentRound > 6) {
+                        showPoolView();
+                    } else {
+                        showDraftScreen();
+                    }
+                    return;
+                } catch (e) {
+                    console.error('Error loading saved pool:', e);
+                    localStorage.clear();
+                }
+            }
+
+            // NEW USER FROM INVITE LINK: If URL parameters exist and no saved user
             if (urlConfig && urlPoolId) {
                 try {
                     const configText = decodeURIComponent(urlConfig);
@@ -926,8 +971,8 @@
                     localStorage.setItem('firebaseConfig', configText);
                     localStorage.setItem('poolId', poolId);
 
-                    // Show name prompt
-                    const playerName = urlName || prompt('Enter your name to join the pool:');
+                    // Prompt for name
+                    const playerName = prompt('Enter your name to join the pool:');
                     if (playerName) {
                         const playersRef = ref(database, `pools/${poolId}/players`);
                         const snapshot = await get(playersRef);
@@ -968,43 +1013,8 @@
                 }
             }
 
-            // Otherwise, check localStorage for returning users
-            const savedPoolId = localStorage.getItem('poolId');
-            const savedConfig = localStorage.getItem('firebaseConfig');
-
-            if (savedPoolId && savedConfig) {
-                const configText = savedConfig;
-                poolId = savedPoolId;
-                window.currentUser = localStorage.getItem('currentUser');
-
-                try {
-                    const firebaseConfig = JSON.parse(configText);
-
-                    // Delete any existing Firebase apps
-                    const existingApps = getApps();
-                    for (const existingApp of existingApps) {
-                        await deleteApp(existingApp);
-                    }
-
-                    app = initializeApp(firebaseConfig);
-                    database = getDatabase(app);
-
-                    // Check what state we're in
-                    const poolRef = ref(database, `pools/${poolId}`);
-                    get(poolRef).then(snapshot => {
-                        const data = snapshot.val();
-                        if (!data) return;
-
-                        if (data.currentRound > 6) {
-                            showPoolView();
-                        } else {
-                            showDraftScreen();
-                        }
-                    });
-                } catch (e) {
-                    console.error('Error loading saved pool:', e);
-                }
-            }
+            // If we get here, show the setup screen (brand new user, no link)
+            // The setup screen is already active by default
         });
     </script>
 </body>
