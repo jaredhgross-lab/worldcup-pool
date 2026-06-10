@@ -540,6 +540,7 @@
                         playerList.innerHTML += `
                             <div class="player-item">
                                 <span>${player.name}</span>
+                                <button onclick="removePlayer('${id}')">Remove</button>
                             </div>
                         `;
                     });
@@ -547,10 +548,18 @@
                     const startBtn = document.getElementById('startDraftBtn');
                     if (startBtn && Object.keys(players).length === 8) {
                         startBtn.style.display = 'block';
+                    } else if (startBtn) {
+                        startBtn.style.display = 'none';
                     }
                 }
             });
         }
+
+        window.removePlayer = async function(playerId) {
+            if (confirm('Remove this player from the pool?')) {
+                await set(ref(database, `pools/${poolId}/players/${playerId}`), null);
+            }
+        };
 
         window.addPlayer = async function() {
             const playerName = document.getElementById('playerName').value.trim();
